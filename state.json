@@ -1,8 +1,8 @@
 {
   "version": 1,
-  "lastCheckedAt": "2026-12-11T09:08:41.557Z",
-  "signature": "ok",
-  "issueNumber": 2,
+  "lastCheckedAt": "2026-12-12T17:26:22.432Z",
+  "signature": "production-signing-key-freshness",
+  "issueNumber": 3,
   "certificate": {
     "fingerprint": "11:97:84:6D:04:44:FF:2B:60:D9:5A:31:44:BB:FC:FF:B8:35:A4:81:82:63:65:F8:83:8B:10:05:4F:04:E8:A2",
     "expiresAt": "2026-12-16T11:59:51.000Z"
