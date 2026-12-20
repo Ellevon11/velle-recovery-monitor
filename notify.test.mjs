@@ -29,27 +29,30 @@ function run(f, overrides = {}) {
   return notify({ report, config: { alertAssignee: "Owner" }, repo: "Owner/velle-recovery-monitor", token: "synthetic-test-token",
     runId: "123", now, request: f.request, ...overrides });
 }
-const alert = { number: 42, title: "Velle recovery gateway monitoring alert", body: "<!-- velle-recovery-monitor -->", state: "open" };
+const alert = { number: 42, title: "Velle recovery gateway monitoring alert", body: "<!-- velle-recovery-monitor -->", state: "open", assignees: [{ login: "Owner" }] };
 test("first outage opens independently assigned issue and records public state", async () => {
   const f = fixture();
   const result = await run(f);
   assert.equal(result.delivered, true);
+  assert.equal(result.duplicateIncident, false);
   assert.deepEqual(f.calls.find(c => c.method === "POST").body.assignees, ["Owner"]);
   assert.ok(f.calls.some(c => c.method === "PUT"));
   assert.doesNotMatch(JSON.stringify(f.calls), /synthetic-test-token/);
 });
 test("unchanged outage does not spam comments or commits", async () => {
   const f = fixture({ previous: { issueNumber: 42, signature: "gateway-health", lastCheckedAt: report.checkedAt }, issue: alert });
-  await run(f);
+  const result = await run(f);
+  assert.equal(result.incident, true);
+  assert.equal(result.duplicateIncident, true);
   assert.equal(f.calls.filter(c => ["POST", "PATCH", "PUT"].includes(c.method)).length, 0);
 });
 test("changed failures notify and recovery closes incident without claiming recovery readiness", async () => {
   const previous = { issueNumber: 42, signature: "old", lastCheckedAt: report.checkedAt };
   const changed = fixture({ previous, issue: alert });
-  await run(changed);
+  assert.equal((await run(changed)).duplicateIncident, false);
   assert.ok(changed.calls.some(c => c.path.endsWith("/comments") && c.method === "POST"));
   const recovered = fixture({ previous, issue: alert });
-  await run(recovered, { report: { ...report, availability: "ok", checks: [] } });
+  assert.equal((await run(recovered, { report: { ...report, availability: "ok", checks: [] } })).duplicateIncident, false);
   assert.ok(recovered.calls.some(c => c.method === "PATCH" && c.body.state === "closed"));
   assert.match(recovered.calls.find(c => c.path.endsWith("/comments")).body.body, /still unverified/);
 });
@@ -90,4 +93,23 @@ test("persisted alert verification does not repeat the synthetic test", async ()
   const f = fixture({ previous: { signature: "ok", lastCheckedAt: report.checkedAt, alertDeliveryVerifiedAt: report.checkedAt } });
   await run(f, { report: { ...report, availability: "ok", checks: [] }, startupDrill: true });
   assert.equal(f.calls.filter(c => c.method === "POST").length, 0);
+});
+
+test("closed or unassigned issue cannot suppress a failure", async () => {
+  const previous = { issueNumber: 42, signature: "gateway-health", lastCheckedAt: report.checkedAt };
+  for (const issue of [{ ...alert, state: "closed" }, { ...alert, assignees: [] }]) {
+    const result = await run(fixture({ previous, issue }));
+    assert.equal(result.duplicateIncident, false);
+  }
+});
+test("repeated monitor execution failure remains a workflow failure", async () => {
+  const previous = { issueNumber: 42, signature: "monitor-execution", lastCheckedAt: report.checkedAt };
+  const result = await run(fixture({ previous, issue: alert }), { report: {
+    ...report, checks: [{ id: "monitor-execution", status: "failed", message: "Monitor failed" }],
+  } });
+  assert.equal(result.duplicateIncident, false);
+});
+test("state persistence failure prevents suppressing an otherwise duplicate incident", async () => {
+  const previous = { issueNumber: 42, signature: "gateway-health", lastCheckedAt: "2026-10-02T20:00:00Z" };
+  await assert.rejects(run(fixture({ previous, issue: alert, failState: true })), /GitHub alert operation failed/);
 });
