@@ -28,10 +28,14 @@ jobs:
         continue-on-error: true
         run: node monitor.mjs
       - name: Send or recover GitHub alert and save renewal history
+        id: alert
         if: always()
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: node notify.mjs
-      - name: Keep workflow failure notifications active
-        if: always() && steps.probe.outcome != 'success'
+      # New/changed incidents and execution or delivery failures still fail.
+      # A verified unchanged, owner-assigned open incident stays visible in
+      # the issue, probe output, warning annotation and run summary.
+      - name: Fail for new or untracked incidents and monitor errors
+        if: always() && steps.probe.outcome != 'success' && steps.alert.outputs.duplicate_incident != 'true'
         run: exit 1
