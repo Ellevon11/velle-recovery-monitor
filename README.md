@@ -36,9 +36,16 @@ The monitor and alert destination are neither of the monitored hosts.
 
 An incident opens an issue assigned to the owner. Changed failures update that
 issue; unchanged incidents do not produce issue-comment spam. Recovery posts a
-comment and closes it. Failed checks also fail the workflow. Enable GitHub
-Actions failure email notifications and notifications for assigned issues in
-your GitHub notification settings; email delivery depends on those settings.
+comment and closes it. New or changed incidents, untracked/unassigned
+incidents, monitor execution errors, and alert/state failures still fail the
+workflow. An identical incident with a verified open, owner-assigned issue
+does not fail the workflow again solely to send a duplicate notification.
+The failed checks and open incident remain explicit in run logs, a warning,
+the job summary, and the existing issue; a successful workflow in this case
+means monitoring and alert tracking ran, not that the gateway is healthy.
+Enable GitHub Actions failure email notifications and notifications for
+assigned issues in your GitHub notification settings; email delivery depends
+on those settings.
 The first hosted run also creates a clearly labelled **[TEST]** issue, verifies
 that it was assigned to the owner, and closes it. This tests the runner's actual
 alert permissions without inducing an outage or using customer data. The
