@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { readFile, appendFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
 
@@ -63,6 +63,15 @@ export async function notify({ report, config, repo, token, request = fetch, now
     issue = issues.find(i => i.title === title && i.body?.includes(marker) && !i.pull_request);
     issueNumber = issue?.number;
   }
+  // Suppress duplicate workflow failure emails only after verifying the same
+  // incident is already represented by an open, owner-assigned issue. Never
+  // suppress a failure of the monitoring process itself.
+  const duplicateIncident = incident && failedIds.length > 0
+    && !report.checks.some(c => c.status === "failed" && c.id === "monitor-execution")
+    && Number.isSafeInteger(issueNumber) && issueNumber > 0
+    && previous.issueNumber === issueNumber && previous.signature === signature
+    && issue?.state === "open"
+    && issue.assignees?.some(a => a.login.toLowerCase() === config.alertAssignee.toLowerCase()) === true;
   if (incident && (!issue || issue.state === "closed")) {
     issue = await api(`${base}/issues`, "POST", {
       title, body: incidentBody(report, runUrl), assignees: [config.alertAssignee],
@@ -114,7 +123,7 @@ export async function notify({ report, config, repo, token, request = fetch, now
       branch: "main",
     });
   }
-  return { delivered: true, incident, ...(issueNumber ? { issueNumber } : {}),
+  return { delivered: true, incident, duplicateIncident, ...(issueNumber ? { issueNumber } : {}),
     ...(alertDeliveryVerifiedAt ? { alertDeliveryVerifiedAt } : {}) };
 }
 
@@ -128,8 +137,23 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       ] };
     }
     const config = JSON.parse(await readFile(new URL("./config.json", import.meta.url), "utf8"));
-    console.log(JSON.stringify(await notify({ report, config, repo: process.env.GITHUB_REPOSITORY,
-      token: process.env.GITHUB_TOKEN, runId: process.env.GITHUB_RUN_ID, startupDrill: true })));
+    const result = await notify({ report, config, repo: process.env.GITHUB_REPOSITORY,
+      token: process.env.GITHUB_TOKEN, runId: process.env.GITHUB_RUN_ID, startupDrill: true });
+    console.log(JSON.stringify(result));
+    if (result.duplicateIncident) {
+      console.log("::warning::An unchanged recovery incident remains open; duplicate failure notification suppressed.");
+    }
+    if (process.env.GITHUB_STEP_SUMMARY) {
+      await appendFile(process.env.GITHUB_STEP_SUMMARY,
+        (result.incident ? "### Recovery monitor: incident remains open\n" : "### Recovery monitor: availability checks passed\n")
+        + (result.issueNumber && result.incident ? "See tracked issue #" + result.issueNumber + ".\n" : "")
+        + (result.duplicateIncident ? "All checks ran; the same assigned incident is already tracked. Duplicate workflow failure notification suppressed, not an all-clear.\n" : "")
+        + "\nAuthenticated recovery remains unverified; production-auth outage independence remains release-blocked.\n");
+    }
+    // Written only after successful alert delivery/state persistence and summary.
+    if (process.env.GITHUB_OUTPUT) {
+      await appendFile(process.env.GITHUB_OUTPUT, "duplicate_incident=" + result.duplicateIncident + "\n");
+    }
   } catch {
     console.error("GitHub alert delivery failed. Check workflow permissions and GitHub Actions failure notifications.");
     process.exitCode = 1;
