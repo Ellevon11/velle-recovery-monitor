@@ -1,11 +1,11 @@
 {
   "version": 1,
-  "lastCheckedAt": "2026-12-31T21:01:33.001Z",
+  "lastCheckedAt": "2027-01-01T22:56:10.441Z",
   "signature": "production-signing-key-freshness",
   "issueNumber": 3,
   "certificate": {
-    "fingerprint": "98:E1:D5:82:66:D7:93:CC:9E:C8:51:50:01:19:2A:DA:71:DE:20:00:B9:6A:FA:03:7C:16:55:91:5A:20:81:8F",
-    "expiresAt": "2027-01-05T05:19:51.000Z"
+    "fingerprint": "9E:92:3E:BB:E4:52:40:40:20:D1:86:90:26:27:43:C2:C7:B8:4C:A8:71:8B:98:21:DC:87:53:D1:9E:43:6E:F6",
+    "expiresAt": "2027-01-08T13:39:51.000Z"
   },
   "alertDeliveryVerifiedAt": "2026-10-04T21:27:24.305Z"
 }
